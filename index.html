@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schul-Monitor</title>
+    
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="logo.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="logo.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Monitor">
+
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        /* Basis & Hintergrund */
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f2f2f7; margin: 0; padding: 10px; display: flex; justify-content: center; }
+        .container { background: white; padding: 25px; border-radius: 25px; width: 100%; max-width: 450px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); text-align: center; transition: all 0.3s ease; }
+        .hidden { display: none; }
+        
+        /* Logo Styling */
+        .app-logo { width: 110px; height: 110px; object-fit: contain; margin-bottom: 15px; border-radius: 22px; transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .app-logo:hover { transform: scale(1.1) rotate(2deg); }
+
+        input[type="text"] { width: 100%; padding: 15px; margin: 10px 0; border: 2px solid #efeff4; border-radius: 15px; font-size: 16px; box-sizing: border-box; transition: 0.2s; }
+        input[type="text"]:focus { border-color: #007aff; outline: none; background: #fff; }
+        
+        /* Button & Animationen */
+        .btn { background: #007aff; color: white; border: none; padding: 16px; border-radius: 15px; width: 100%; font-weight: bold; cursor: pointer; transition: all 0.2s ease; font-size: 16px; }
+        .btn:hover { background: #0056b3; transform: translateY(-1px); }
+        .btn:active { transform: scale(0.96); opacity: 0.9; }
+
+        /* Multi-Select App Liste */
+        .multi-select-container { text-align: left; margin: 15px 0; max-height: 250px; overflow-y: auto; border: 1px solid #efeff4; border-radius: 15px; padding: 10px; background: #f9f9fb; }
+        .app-option { display: flex; align-items: center; padding: 10px; border-bottom: 1px solid #f2f2f7; cursor: pointer; border-radius: 8px; transition: 0.2s; }
+        .app-option:active { background: #e5e5ea; }
+        .app-option input { margin-right: 15px; width: 20px; height: 20px; accent-color: #007aff; }
+        .group-title { font-weight: bold; color: #8e8e93; margin: 10px 0 5px 5px; font-size: 11px; text-transform: uppercase; }
+
+        /* Lehrer-Ansicht Zeilen */
+        .row { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-radius: 18px; margin-bottom: 10px; font-weight: bold; border: 1px solid #f2f2f7; animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .active { background: #ffffff; border-left: 6px solid #007aff; box-shadow: 0 4px 12px rgba(0,0,0,0.03); } 
+        .warning { background: #fff2f2; color: #a30000; border-left: 6px solid #ff3b30; animation: shake 0.4s ease-in-out; } 
+        
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+        
+        #counter { font-size: 15px; font-weight: bold; color: white; margin-bottom: 15px; background: #007aff; padding: 14px; border-radius: 15px; width: 100%; box-sizing: border-box; }
+        #qrcode { display: flex; justify-content: center; margin: 20px 0; padding: 15px; background: white; border-radius: 20px; }
+        
+        .kick-btn { background: #ff3b30; color: white; border: none; border-radius: 10px; padding: 8px 15px; cursor: pointer; font-size: 12px; font-weight: bold; transition: 0.2s; }
+        .kick-btn:active { transform: scale(0.9); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="loginSection">
+        <img src="logo.png" alt="Logo" class="app-logo">
+        <h2 style="margin: 0; color: #1d1d1f;">Schul-Monitor</h2>
+        <p style="color: #8e8e93; font-size: 14px; margin-bottom: 25px;">Live-Unterrichtsbegleitung</p>
+        <button class="btn" onclick="createNewLobby()" style="background:#5856d6">LOBBY STARTEN</button>
+    </div>
+
+    <div id="studentApp" class="hidden">
+        <h3 style="margin-top: 0;">Monitor aktiv</h3>
+        <input type="text" id="studentName" placeholder="Dein Vorname">
+        <div class="multi-select-container" id="appGrid"></div>
+        <button class="btn" style="background: #8e8e93; margin-top: 15px; font-size: 14px;" onclick="leaveLobby()">Verlassen</button>
+    </div>
+
+    <div id="teacherApp" class="hidden">
+        <div id="counter">Warte auf Teilnehmer...</div>
+        <div id="studentList"></div>
+        <div id="qrcode"></div>
+        <button class="btn" style="background:#1d1d1f; margin-top: 15px;" onclick="location.reload()">BEENDEN</button>
+    </div>
+</div>
+
+<script>
+    const apps = {
+        "Bayerische Portale": ["Mebis", "ByCS", "Schulmanager Online"],
+        "Arbeitstools": ["Google Classroom", "Word", "Teams", "OneNote", "PowerPoint", "Docs"],
+        "Lernen": ["Anton", "Mathegym", "Schlaukopf", "GeoGebra", "Quizlet", "Phyphox"],
+        "Kreativ & Web": ["GoodNotes", "Notability", "Canva", "Safari", "Wikipedia", "YouTube Kids"]
+    };
+
+    let topic, students = {};
+    const randomTexts = ["Fokus verloren?", "Macht gerade Pause?", "App gewechselt?", "Wo steckt er/sie?"];
+
+    // App-Liste im Schüler-Interface erstellen
+    const grid = document.getElementById('appGrid');
+    for (let cat in apps) {
+        let title = document.createElement('div'); title.className = 'group-title'; title.innerText = cat;
+        grid.appendChild(title);
+        apps[cat].forEach(app => {
+            let label = document.createElement('label'); label.className = 'app-option';
+            label.innerHTML = `<input type="checkbox" value="${app}" onchange="sendData('Update')"> ${app}`;
+            grid.appendChild(label);
+        });
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('l')) {
+        topic = urlParams.get('l');
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('studentApp').classList.remove('hidden');
+        setInterval(() => sendData('Heartbeat'), 15000);
+        document.addEventListener('visibilitychange', () => { sendData(document.visibilityState !== 'visible' ? 'WECHSEL' : 'ZURÜCK'); });
+    }
+
+    function createNewLobby() {
+        topic = "RSK-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('teacherApp').classList.remove('hidden');
+        new QRCode(document.getElementById("qrcode"), { text: window.location.origin + window.location.pathname + "?l=" + topic, width: 140, height: 140 });
+        
+        const es = new EventSource(`https://ntfy.sh/${topic}/sse`);
+        es.onmessage = (e) => {
+            const d = JSON.parse(e.data); const m = JSON.parse(d.message);
+            if (m.i === 'LEAVE') delete students[m.n];
+            else if (m.i === 'KICK' && m.n === document.getElementById('studentName').value.trim()) {
+                alert("Du wurdest entfernt."); window.location.href = window.location.origin + window.location.pathname;
+            }
+            else students[m.n] = { a: m.a, t: Date.now(), i: m.i, rt: randomTexts[Math.floor(Math.random() * randomTexts.length)] };
+            updateUI();
+        };
+    }
+
+    function sendData(i = 'Aktiv') {
+        const n = document.getElementById('studentName').value.trim();
+        const sel = Array.from(document.querySelectorAll('#appGrid input:checked')).map(cb => cb.value);
+        if (topic && n && sel.length > 0) {
+            fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify({ n, a: sel.join(", "), i }) });
+        }
+    }
+
+    function leaveLobby() { if(confirm("Lobby verlassen?")) { sendData('LEAVE'); location.href = window.location.origin + window.location.pathname; } }
+    
+    function kickStudent(name) {
+        fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify({ n: name, a: '---', i: 'KICK' }) });
+        delete students[name];
+        updateUI();
+    }
+
+    function updateUI() {
+        const list = document.getElementById('studentList');
+        const keys = Object.keys(students).sort();
+        document.getElementById('counter').innerText = keys.length === 0 ? "Warte auf Schüler..." : "Schüler live: " + keys.length;
+        list.innerHTML = "";
+        keys.forEach(n => {
+            const s = students[n], diff = Date.now() - s.t;
+            let c = (s.i === 'WECHSEL' || diff > 30000) ? "warning" : "active";
+            let div = document.createElement('div');
+            div.className = "row " + c;
+            div.innerHTML = `<div style="display:flex; flex-direction:column; flex:1; text-align:left;">
+                <span>${n}</span>
+                <small style="font-weight:normal; font-size:11px; opacity:0.7;">${c === 'warning' ? s.rt : 'Aktiv am Arbeiten'}</small>
+                <div style="color:#007aff; font-size:11px; margin-top:4px;">${s.a}</div>
+            </div><button class="kick-btn" onclick="kickStudent('${n}')">KICK</button>`;
+            list.appendChild(div);
+        });
+    }
+    setInterval(updateUI, 2000);
+</script>
+</body>
+</html>
